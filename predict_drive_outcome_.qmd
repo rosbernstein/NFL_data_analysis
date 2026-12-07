@@ -1,0 +1,99 @@
+---
+title: "predict_drive_outcome_"
+format: html
+---
+
+```{r}
+library(tidyverse)
+library(nflverse)
+library(tidymodels)
+```
+
+Play by play data
+
+```{r}
+pbp = load_pbp(seasons = 2025)
+pbp_1 = pbp |>
+  select(play_id,game_id,home_team,away_team,season,season_type,week,posteam,posteam_type,defteam,side_of_field,yardline_100,game_date,quarter_seconds_remaining,half_seconds_remaining,game_seconds_remaining,game_half,quarter_end,drive,sp,qtr,down,goal_to_go,time,yrdln,ydstogo,ydsnet,desc,play_type,yards_gained,timeout,total_home_score,total_away_score,posteam_score,defteam_score,score_differential,score_differential_post,posteam_score_post,defteam_score_post,penalty,rush_attempt,pass_attempt,sack,touchdown,pass_touchdown,rush_touchdown,passing_yards,penalty_team,penalty_yards,penalty_type,play_type_nfl,fixed_drive,fixed_drive_result,drive_play_count,drive_play_count,drive_time_of_possession,drive_first_downs,drive_inside20,drive_ended_with_score,drive_quarter_start,drive_quarter_end,drive_yards_penalized,drive_start_transition,drive_start_yard_line,drive_end_yard_line,special,drive_end_transition,drive_game_clock_start,drive_game_clock_end,defteam_timeouts_remaining,posteam_timeouts_remaining) 
+
+```
+
+Create a game number variable to make the table eaiser to read
+
+```{r}
+pbp_1 =pbp_1 |>
+  mutate(game_num = consecutive_id(game_id))
+ 
+
+game_1 = pbp_1 |>
+  filter(game_num == 1)
+
+
+
+```
+
+```{r}
+
+model_data = pbp |>
+  filter(season_type == "REG") |>
+  mutate(down = factor(down),
+         qtr = factor(qtr),
+         touchdown = factor(touchdown),
+         goal_to_go = factor(goal_to_go)) |>
+  select(
+    game_id, season,touchdown, yardline_100, down, ydstogo,
+    qtr, half_seconds_remaining, score_differential,
+    posteam_timeouts_remaining, defteam_timeouts_remaining,goal_to_go
+  ) |>
+  filter(!(is.na(touchdown)))
+
+data_split = initial_time_split(model_data,prop = 0.8)
+train = training(data_split)
+test = testing(data_split)
+
+```
+
+model
+
+```{r}
+folds = group_vfold_cv(train,group = game_id,v=5)
+log_mod = logistic_reg() |>
+  set_engine("glm",family=binomial(link = "probit")) |>
+  set_mode("classification")
+
+log_recipe = recipe(
+  touchdown ~ yardline_100 + down + ydstogo +
+    goal_to_go + qtr + half_seconds_remaining +
+    score_differential + posteam_timeouts_remaining +
+    defteam_timeouts_remaining,
+  data = train
+)
+
+log_workflow = workflow() |>
+  add_model(log_mod) |>
+  add_recipe(log_recipe)
+
+log_fit = fit(log_workflow, data = train)
+
+predictions = predict(log_fit, test, type = "prob") |>
+  bind_cols(test |> select(touchdown))
+td_metrics = metric_set(roc_auc, pr_auc, mn_log_loss, brier_class,gain_capture,accuracy,recall)
+
+cv_results <- fit_resamples(
+  log_workflow,
+  resamples = folds,
+  metrics = td_metrics,
+  control = control_resamples(event_level = "second"))
+
+collect_metrics(cv_results)
+
+```
+
+```{r}
+td_metrics(
+  predictions, 
+  truth = touchdown, 
+  .pred_1, 
+  event_level = "second"
+)
+```
