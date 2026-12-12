@@ -3,8 +3,7 @@ title: "drivetime"
 format: html
 ---
 
-Probaility of a drive ending up in a touchdown based on how many plays the drive lasted, total rush yards total pass yards etc
----
+## Probaility of a drive ending up in a touchdown based on how many plays the drive lasted, total rush yards total pass yards etc
 
 ```{r}
 library(nflverse)
@@ -15,8 +14,8 @@ library(tidyverse)
 Load data
 
 ```{r}
-pbp =load_pbp(seasons = 2025)
-pbp1 = clean_pbp(pbp)
+pbp_1 =load_pbp(seasons = 2025)
+
 ```
 
 Filter and group data
@@ -68,7 +67,6 @@ drives_split = group_initial_split(end_of_drive_plays,
                                    prop = 0.8)
 train_data = training(drives_split) 
 test_data = testing(drives_split)
-#folds = vfold_cv(train_data,v=5)
 folds = group_vfold_cv(train_data,group = game_id,v=5)
 
 log_mod <- logistic_reg() |>

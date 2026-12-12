@@ -3,3 +3,110 @@ title: "4th_down_model"
 format: html
 ---
 
+```{r}
+library(nflreadr)
+library(tidyverse)
+library(tidymodels)
+
+
+# Load regular-season play-by-play data for the last 5 years
+pbp = load_pbp(2020:2025)
+
+fourth_q4 = pbp |>
+  filter(
+    season_type == "REG",
+    qtr == 4,
+    down == 4,
+    !is.na(posteam),
+    !is.na(ydstogo),
+    !is.na(yardline_100),
+    !is.na(score_differential),
+    !is.na(game_seconds_remaining),
+    # Exclude clock/timeout stoppages or unplayed/aborted plays without a real attempt
+    play_type %in% c("pass", "run", "punt", "field_goal", "qb_kneel", "qb_spike", "no_play")
+  ) |>
+  mutate(
+    # Define went for it as any 4th-down play that isn't a punt or field goal
+    went_for_it = ifelse(
+      play_type %in% c("punt", "field_goal"), 
+      0L,
+      ifelse(play_type %in% c("pass", "run", "no_play"), 1L, NA_integer_)
+    ),
+    went_for_it = factor(went_for_it, levels = c(1, 0), labels = c("go", "no_go")),
+    posteam = factor(posteam),
+    goal_to_go = as.integer(goal_to_go),
+    posteam_timeouts_remaining = as.integer(posteam_timeouts_remaining),
+    defteam_timeouts_remaining = as.integer(defteam_timeouts_remaining)
+  ) |>
+  filter(!is.na(went_for_it))
+```
+
+```{r}
+set.seed(123)
+game_folds = group_vfold_cv(fourth_q4, group = game_id, v = 5)
+
+rec = recipe(
+  went_for_it ~ posteam + yardline_100 + ydstogo + goal_to_go +
+    score_differential + game_seconds_remaining +
+    posteam_timeouts_remaining + defteam_timeouts_remaining,
+  data = fourth_q4
+) |>
+  step_novel(posteam) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_interact(terms = ~ yardline_100:ydstogo) |>
+  step_zv(all_predictors())
+
+log_spec = logistic_reg() |>
+  set_engine("glm")
+
+wf = workflow() |>
+  add_recipe(rec) |>
+  add_model(log_spec)
+
+# Check out-of-fold performance grouped by game
+cv_res = fit_resamples(
+  wf,
+  resamples = game_folds,
+  metrics = metric_set(roc_auc, pr_auc, mn_log_loss,recall,accuracy,precision),
+  control = control_resamples(save_pred = TRUE)
+)
+
+collect_metrics(cv_res)
+
+# Fit final model on all 4th-quarter 4th downs
+final_fit = fit(wf, data = fourth_q4)
+
+```
+
+```{r}
+team_tendencies = augment(final_fit, new_data = fourth_q4) |>
+  group_by(posteam) |>
+  summarise(
+    attempts = n(),
+    go_plays = sum(went_for_it == "go"),
+    actual_go_rate = mean(went_for_it == "go"),
+    expected_go_rate = mean(.pred_go),
+    go_over_expected = actual_go_rate - expected_go_rate,
+    .groups = "drop"
+  ) |>
+  arrange(desc(go_over_expected))
+
+print(team_tendencies, n = Inf)
+```
+
+```{r}
+team_tendencies |>
+  mutate(posteam = reorder(posteam, go_over_expected)) |>
+  ggplot(aes(x = go_over_expected, y = posteam, fill = go_over_expected > 0)) +
+  geom_col(show.legend = FALSE) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray40") +
+  scale_x_continuous(labels = scales::percent_format(accuracy = 1)) +
+  labs(
+    title = "4th-Quarter 4th-Down Aggressiveness Above Expected",
+    subtitle = "Actual go-for-it rate minus model-predicted rate (2020–2025 regular season)",
+    x = "Go-for-It Rate Above Expected",
+    y = NULL
+  ) +
+  theme_minimal()
+
+```

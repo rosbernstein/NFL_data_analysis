@@ -1,0 +1,113 @@
+---
+title: "Untitled"
+format: html
+---
+
+```{r}
+library(tidyverse)
+library(nflreadr)
+library(tidymodels)
+
+pbp_raw <- load_pbp(2020:2025)
+```
+
+```{r}
+
+wp_data = pbp_raw |>
+  filter(
+    season_type == "REG",
+    !is.na(posteam),
+    !is.na(result),
+    result != 0,
+    !is.na(down),
+    !is.na(ydstogo),
+    !is.na(yardline_100),
+    !is.na(game_seconds_remaining),
+    !is.na(score_differential)
+  ) |>
+  mutate(
+    home_won = as.integer(result > 0),
+    posteam_win = factor(
+      if_else(posteam == home_team, home_won, 1L - home_won),
+      levels = c(0, 1),
+      labels = c("loss", "win")
+    ),
+    # Align pregame spread so positive = posteam favored
+    posteam_spread = if_else(posteam == home_team, spread_line, -spread_line),
+    score_time_int = score_differential * game_seconds_remaining
+  )
+
+set.seed(42)
+split = group_initial_split(wp_data, group = game_id, prop = 0.8)
+train_data = training(split)
+test_data  = testing(split)
+
+wp_recipe = recipe(posteam_win ~ score_differential + game_seconds_remaining +
+    half_seconds_remaining + score_time_int + yardline_100 +
+    down + ydstogo + posteam_timeouts_remaining +
+    defteam_timeouts_remaining + posteam_spread,
+  data = train_data
+) |>
+  step_mutate(down = factor(down)) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+
+log_model = logistic_reg() |>
+  set_engine("glm")
+
+wp_wf = workflow() |>
+  add_recipe(wp_recipe) |>
+  add_model(log_model)
+
+wp_fit = fit(wp_wf, data = train_data)
+
+
+preds = test_data |>
+  bind_cols(
+    predict(wp_fit, new_data = test_data, type = "prob"),
+    predict(wp_fit, new_data = test_data, type = "class")
+  )
+wp_metrics <- metric_set(
+  accuracy,
+  recall,
+  precision,
+  f_meas,
+  mn_log_loss,)
+
+preds |>
+  wp_metrics(
+    truth = posteam_win,
+    .pred_win,
+    estimate = .pred_class,
+    event_level = "second"
+  )
+
+```
+
+```{r}
+# Group predictions into 5% probability bins and compare predicted vs. actual win rate
+preds |>
+  mutate(prob_bin = cut(.pred_win, breaks = seq(0, 1, by = 0.05), include.lowest = TRUE)) |>
+  group_by(prob_bin) |>
+  summarise(
+    mean_pred = mean(.pred_win),
+    actual_win_rate = mean(posteam_win == "win"),
+    n_plays = n(),
+    .groups = "drop"
+  ) |>
+  ggplot(aes(x = mean_pred, y = actual_win_rate)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray50") +
+  geom_line(color = "#013369", linewidth = 1) +
+  geom_point(aes(size = n_plays), color = "#D50A0A") +
+  scale_x_continuous(labels = scales::percent_format(), limits = c(0, 1)) +
+  scale_y_continuous(labels = scales::percent_format(), limits = c(0, 1)) +
+  labs(
+    title = "Win Probability Calibration Curve",
+    subtitle = "Points along the dashed diagonal indicate well-calibrated probabilities",
+    x = "Predicted Win Probability",
+    y = "Actual Win Rate",
+    size = "Number of Plays"
+  ) +
+  theme_minimal()
+
+```
