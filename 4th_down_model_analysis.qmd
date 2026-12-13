@@ -1,0 +1,186 @@
+---
+title: "4th_down_model_analysis"
+format: html
+---
+
+We created a model that predicts when teams will go for it on 4th down in the NFL.
+
+This was the final results of the logistic model after using cross-validation. Since the 2026 season is still in progress we did not include 2026 data in the main training set. However, we created a separate testing set for just the 2026 data. However, since the 2026 season is ongoing, the results can change from day to day, (Until the season ends)
+
+```{r}
+test_preds |>
+  metrics(truth = went_for_it,estimate = .pred_class)
+```
+
+How does the model preform for different teams? This graph plots Predicted vs Actual Go for it rates, which each dot repsenting a team for the 2020-2025 seasons.
+
+```{r}
+
+#create prob predictions
+predictions <- predict(
+  log_final_model,
+  test_data,
+  type = "prob"
+) |>
+  bind_cols(test_data)
+
+
+#predictions by team
+team_predictions <- predictions |>
+  group_by(posteam) |>
+  summarise(
+    predicted_go_percentage = mean(.pred_go, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+#actual team go for it % from 2020-2025
+team_actual <- test_data |>
+  mutate(
+    went_for_it = play_type %in% c("run", "pass")
+  ) |>
+  group_by(posteam) |>
+  summarise(
+    actual_go_percentage = mean(went_for_it, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+
+
+team_graph_data <- left_join(
+  team_predictions,
+  team_actual,
+  by = "posteam"
+) |>
+  filter(!is.na(actual_go_percentage))
+
+model_r_squared <- cor(
+  team_graph_data$predicted_go_percentage,
+  team_graph_data$actual_go_percentage
+)^2
+
+ggplot(
+  team_graph_data,
+  aes(
+    x = predicted_go_percentage,
+    y = actual_go_percentage,
+    label = posteam
+  )
+) +
+  #create a base dash line that represents a perfect model
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed",
+    color = "gray"
+  ) +
+  geom_point(size = 2.5, alpha = 0.8) +
+  scale_x_continuous(
+    labels = scales::percent_format(),
+    limits = c(0, .40)
+  ) +
+  scale_y_continuous(
+    labels = scales::percent_format(),
+    limits = c(0, .40)
+  ) +
+  labs(
+    title = "NFL Fourth Down Predicted vs. Actual Go-For-It Rate",
+    subtitle = "2020-2025 Seasons",
+    x = "Model-Predicted Go-For-It Rate",
+    y = "Actual Go-For-It Percentage",
+    caption = paste("R² =", round(model_r_squared, 3))
+  ) +
+  theme_minimal()
+
+
+```
+
+This graph only shows 4th down go for it rates when it is 4th down and 3 or less. However, this is based on the same model.
+
+```{r}
+
+short_yardage_data <- test_data |>
+  filter(down == 4, ydstogo <= 3)
+
+#create prob predictions
+predictions <- predict(
+  log_final_model,
+  short_yardage_data,
+  type = "prob"
+) |>
+  bind_cols(short_yardage_data)
+
+
+#predictions by team
+team_predictions <- predictions |>
+  group_by(posteam) |>
+  summarise(
+    predicted_go_percentage = mean(.pred_go, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+#actual team go for it % from 2020-2025
+team_actual <- short_yardage_data |>
+  mutate(
+    went_for_it = play_type %in% c("run", "pass")
+  ) |>
+  group_by(posteam) |>
+  summarise(
+    actual_go_percentage = mean(went_for_it, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+
+
+team_graph_data <- left_join(
+  team_predictions,
+  team_actual,
+  by = "posteam"
+) |>
+  filter(!is.na(actual_go_percentage))
+
+model_r_squared <- cor(
+  team_graph_data$predicted_go_percentage,
+  team_graph_data$actual_go_percentage
+)^2
+
+
+
+ggplot(
+  team_graph_data,
+  aes(
+    x = predicted_go_percentage,
+    y = actual_go_percentage,
+    label = posteam
+  )
+) +
+  #create a base dash line that represents a perfect model
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed",
+    color = "gray"
+  ) +
+  geom_point(size = 2.5, alpha = 0.8) +
+  scale_x_continuous(
+    labels = scales::percent_format(),
+    limits = c(0, 1)
+  ) +
+  scale_y_continuous(
+    labels = scales::percent_format(),
+    limits = c(0, 1)
+  ) +
+  labs(
+    title = "NFL Fourth Down Predicted vs. Actual Go-For-It Rate",
+    subtitle = "2020-2025 Seasons on 4th down and 3 or less",
+    x = "Model-Predicted Go-For-It Rate",
+    y = "Actual Go-For-It Percentage",
+    caption = paste("R² =", round(model_r_squared, 3))
+  ) +
+  theme_minimal()
+
+
+```
+
+We also created a model that predicts a 4th down conversion success %. We created this using a decesion tree model and a logestic regression model.
