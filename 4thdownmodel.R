@@ -10,7 +10,7 @@ library(nflverse)
 pbp_raw = load_pbp(2020:2026)
 
 # data prep ---------------------------------------------------------------
-
+ 
 pbp_2020_2025 = pbp_raw |>
   filter(season %in% 2020:2025)
 

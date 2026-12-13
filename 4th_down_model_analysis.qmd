@@ -183,4 +183,15 @@ ggplot(
 
 ```
 
-We also created a model that predicts a 4th down conversion success %. We created this using a decesion tree model and a logestic regression model.
+## 4th Down Success Rate Model
+
+We also created a model that predicts a 4th down conversion success %. We created this using a decision tree model and a logestic regression model. For this model, we created a logistic regression model as well as a decision tree model. The table below shows the metrics for the final logistic model and the final decision tree model.
+
+| Metric    | Decision Tree Estimate | Logistic Estimate |
+|-----------|------------------------|-------------------|
+| acc       | 0.616                  | 0.637             |
+| recall    | 0.701                  | 0.760             |
+| precision | 0.624                  | 0.633             |
+| f_meas    | 0.660                  | 0.691             |
+
+: 4th Down Success Model Metrics

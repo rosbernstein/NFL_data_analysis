@@ -4,6 +4,7 @@
 library(tidyverse)
 library(tidymodels)
 library(nflverse)
+library(rpart.plot)
 
 
 # data prep ---------------------------------------------------------------
@@ -129,6 +130,7 @@ success_predictions |>
 
 
 
+
 # decision tree model -----------------------------------------------------
 
 ## tree model set up -------------------------------------------------------
@@ -213,3 +215,51 @@ success_tree_predictions |>
     truth = successful,
     estimate = .pred_class
   )
+
+
+
+
+
+# random forest model -----------------------------------------------------
+
+r_forest_model = rand_forest(
+  mtry = tune(),
+  trees = 1000,
+  min_n = tune()
+) |>
+  set_engine("ranger") |>
+  set_mode("classification")
+
+success_rf_workflow = workflow() |>
+  add_recipe(success_tree_recipe) |>
+  add_model(r_forest_model)
+
+r_forest_grid = grid_regular(
+  mtry(range = c(2, 8)),
+  min_n(range = c(2, 30)),
+  levels = 5
+)
+
+r_forest_results = tune_grid(
+  success_rf_workflow,
+  resamples = success_game_folds,
+  grid = r_forest_grid,
+  metrics = metric_set(roc_auc,accuracy, recall,precision, f_meas)
+)
+
+collect_metrics(r_forest_results)
+
+
+## random forest model fit -------------------------------------------------
+
+best_r_forest = select_best(
+  rf_results,
+  metric = "roc_auc"
+)
+
+best_r_forest
+
+
+
+
+
