@@ -1,0 +1,232 @@
+---
+title: "win_probability_model"
+format: html
+---
+
+We created a model that predicts the win probability (WP) for the team with the ball based on the situation before the snap (score, time left, down, distance, field position, timeouts, home/away and the spread). We tried logistic regression and a decision tree, then used the logistic regression to see how much WP changes after a 4th down attempt.
+
+```{r}
+library(tidyverse)
+library(nflreadr)
+library(rpart)
+library(rpart.plot)
+
+set.seed(2026)
+```
+
+We used the 2020-2025 regular seasons so it lines up with our 4th down model. 2025 is held out as the test set since it's the last full season.
+
+```{r}
+
+pbp <- load_pbp(2020:2025)
+
+wp_data <- pbp |>
+  filter(
+    season_type == "REG",
+    !is.na(down),
+    !is.na(posteam),
+    play_type %in% c("pass", "run", "punt", "field_goal", "qb_kneel", "qb_spike", "no_play"),
+    result != 0
+  ) |>
+  mutate(
+    #1 if home
+    home = as.integer(posteam == home_team),
+    #flip spread for away team
+    exp_margin = if_else(home == 1, spread_line, -spread_line),
+    win = factor(if_else(home == 1, result > 0, result < 0), levels = c(FALSE, TRUE), labels = c("loss", "win"))
+  ) |>
+  select(
+    game_id, play_id, season, posteam, play_type, fourth_down_converted, fourth_down_failed, win,
+    score_differential, game_seconds_remaining, qtr, down, ydstogo, yardline_100,
+    posteam_timeouts_remaining, defteam_timeouts_remaining, home, exp_margin
+  ) |>
+  drop_na(score_differential:exp_margin) |>
+  arrange(game_id, play_id)
+
+train <- wp_data |> filter(season != 2025)
+test <- wp_data |> filter(season == 2025)
+
+wp_formula <- win ~ score_differential + game_seconds_remaining + qtr + down + ydstogo +
+  yardline_100 + posteam_timeouts_remaining + defteam_timeouts_remaining + home + exp_margin
+
+```
+
+Logistic regression model. This is the main model we used for the 4th down part.
+
+```{r}
+
+log_model <- glm(wp_formula, data = train, family = "binomial")
+
+summary(log_model)
+
+```
+
+This graph shows how much each var pushes win prob up or down. We used the z value from the summary instead of the raw coefficient since the vars are on different scales (seconds vs yards vs points). Green helps the team with the ball, red hurts.
+
+```{r}
+
+coef(summary(log_model)) |>
+  as_tibble(rownames = "var") |>
+  #drop intercept
+  filter(var != "(Intercept)") |>
+  rename(z = `z value`) |>
+  ggplot(aes(x = z, y = fct_reorder(var, z), fill = z > 0)) +
+  geom_col(show.legend = FALSE) +
+  geom_vline(xintercept = 0) +
+  scale_fill_manual(values = c(`TRUE` = "forestgreen", `FALSE` = "firebrick")) +
+  labs(
+    title = "Logistic Regression: Effect of Each Var on Win Prob",
+    x = "z value",
+    y = NULL
+  ) +
+  theme_minimal()
+
+```
+
+Decision tree model. Same vars. We kept it to 4 levels so it's actually readable. Each box is the predicted win prob and % of plays.
+
+```{r}
+#| fig-height: 6
+
+tree <- rpart(
+  wp_formula,
+  data = train,
+  method = "class",
+  control = rpart.control(maxdepth = 4, cp = 0.001)
+)
+
+rpart.plot(tree, type = 2, extra = 106, box.palette = "RdYlGn")
+
+```
+
+How both models did on the 2025 test set. Accuracy is how often the team it favored actually won. The confusion matrix shows where each one got it right and wrong.
+
+```{r}
+
+#test preds
+test <- test |>
+  mutate(
+    log_wp = predict(log_model, newdata = test, type = "response"),
+    log_class = factor(if_else(log_wp > 0.5, "win", "loss"), levels = c("loss", "win")),
+    tree_class = predict(tree, newdata = test, type = "class")
+  )
+
+#accuracy
+tibble(
+  model = c("Logistic regression", "Decision tree"),
+  accuracy = c(mean(test$log_class == test$win), mean(test$tree_class == test$win))
+)
+
+#confusion matrices
+table(predicted = test$log_class, actual = test$win)
+table(predicted = test$tree_class, actual = test$win)
+
+```
+
+We used the logistic regression for the 4th down part. The tree can only give 16 different win probs (one per box), so most 4th down conversions wouldn't change its WP at all. The logistic model gives a smooth WP so even small changes show up. For every 4th down where a team went for it (run or pass) we compared the WP before the snap to the WP on the next play. If the other team has the ball on the next play we flip it (1 - wp) so it's always from the team that went for it.
+
+```{r}
+
+wp_all <- wp_data |>
+  mutate(wp = predict(log_model, newdata = wp_data, type = "response")) |>
+  group_by(game_id) |>
+  #next play team + wp
+  mutate(next_posteam = lead(posteam), next_wp = lead(wp)) |>
+  ungroup()
+
+fourth <- wp_all |>
+  filter(down == 4, play_type %in% c("pass", "run")) |>
+  mutate(
+    wp_after = case_when(
+      #game over, use result
+      is.na(next_posteam) ~ as.numeric(win == "win"),
+      next_posteam == posteam ~ next_wp,
+      #other team has ball, flip
+      TRUE ~ 1 - next_wp
+    ),
+    wp_change = wp_after - wp,
+    outcome = case_when(
+      fourth_down_converted == 1 ~ "Converted",
+      fourth_down_failed == 1 ~ "Failed"
+    ),
+    score_state = case_when(
+      score_differential > 0 ~ "Leading",
+      score_differential < 0 ~ "Trailing",
+      TRUE ~ "Tied"
+    )
+  ) |>
+  filter(!is.na(outcome))
+
+```
+
+Average WP change for converted vs failed attempts. Failing usually costs more than converting gains, since a fail gives the other team the ball in good field position but a conversion just keeps the drive going.
+
+```{r}
+
+fourth |>
+  group_by(outcome) |>
+  summarise(avg_wp_change = mean(wp_change), attempts = n()) |>
+  ggplot(aes(x = outcome, y = avg_wp_change, fill = outcome)) +
+  geom_col(show.legend = FALSE, width = 0.6) +
+  geom_hline(yintercept = 0) +
+  scale_fill_manual(values = c(Converted = "forestgreen", Failed = "firebrick")) +
+  scale_y_continuous(labels = scales::percent_format()) +
+  labs(
+    title = "Avg Change in Win Prob on 4th Down Attempts",
+    subtitle = "2020-2025 Seasons",
+    x = NULL,
+    y = "Change in Win Prob"
+  ) +
+  theme_minimal()
+
+```
+
+Same thing for teams that were winning vs losing when they went for it.
+
+```{r}
+
+fourth |>
+  group_by(score_state, outcome) |>
+  summarise(avg_wp_change = mean(wp_change), .groups = "drop") |>
+  ggplot(aes(x = factor(score_state, levels = c("Trailing", "Tied", "Leading")), y = avg_wp_change, fill = outcome)) +
+  geom_col(position = "dodge") +
+  geom_hline(yintercept = 0) +
+  scale_fill_manual(values = c(Converted = "forestgreen", Failed = "firebrick")) +
+  scale_y_continuous(labels = scales::percent_format()) +
+  labs(
+    title = "Change in Win Prob on 4th Downs: Winning vs Losing",
+    subtitle = "Score at the snap",
+    x = NULL,
+    y = "Avg Change in Win Prob",
+    fill = NULL
+  ) +
+  theme_minimal()
+
+```
+
+By team. Net WP change is the avg over all of a team's attempts (converted and failed together), so positive means going for it helped them on average. Bar color is their conversion rate. Most teams only have around 130 attempts so a lot of the differences between teams are pretty small.
+
+```{r}
+#| fig-height: 8
+
+fourth |>
+  group_by(posteam) |>
+  summarise(
+    net_wp_change = mean(wp_change),
+    conversion_rate = mean(outcome == "Converted")
+  ) |>
+  ggplot(aes(x = net_wp_change, y = fct_reorder(posteam, net_wp_change), fill = conversion_rate)) +
+  geom_col() +
+  geom_vline(xintercept = 0) +
+  scale_x_continuous(labels = scales::percent_format()) +
+  scale_fill_viridis_c(labels = scales::percent_format(), option = "C") +
+  labs(
+    title = "Avg Win Prob Change per 4th Down Attempt by Team",
+    subtitle = "2020-2025 Seasons",
+    x = "Net Change in Win Prob per Attempt",
+    y = NULL,
+    fill = "Conv Rate"
+  ) +
+  theme_minimal()
+
+```
