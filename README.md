@@ -10,4 +10,4 @@ Win probability model: predicts the chance that the team with the ball wins, bas
 
 All the data is loaded directly so there are no data files found in the repo.
 
-By-Ross Bernstein and Noah Noble.
+By Ross Bernstein and Noah Noble.

@@ -30,6 +30,10 @@ We looked at how the model preformed in different situations. The table below sh
 
 Based on the table, the model seems to preform better when the team that has a 4th is losing. Since teams are more likely to go for it on 4th down when they are losing, the model as more data to train with from that situation which is a possible explanation for why the metrics are better for those situations.
 
+### Calibration Curve 
+
+Below is the Calibration Curve for the go-fot-it model
+
 ```{r}
 model_data = test_preds_go_for_it |>
   mutate(
