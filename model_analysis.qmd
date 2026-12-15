@@ -1,7 +1,6 @@
 ---
 title: "4th_down_model_analysis"
 format: html
-source: ("C:/Users/rossj/Documents/NFL_data_analysis/4th_down_success_model.R")
 ---
 
 # NFL Model Analysis
@@ -12,8 +11,8 @@ library(tidymodels)
 library(nflverse)
 library(rpart)
 library(rpart.plot)
-#source("C:/Users/rossj/Documents/NFL_data_analysis/4th_down_success_model.R")
-#source("C:/Users/rossj/Documents/NFL_data_analysis/4thdownmodel.R")
+source("C:/Users/rossj/Documents/NFL_data_analysis/4th_down_success_model.R")
+source("C:/Users/rossj/Documents/NFL_data_analysis/4thdownmodel.R")
 
 ```
 
