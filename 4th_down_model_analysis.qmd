@@ -5,8 +5,6 @@ format: html
 
 # NFL Model Analysis
 
-The analysis is based on NFL data from the 2020–2025 regular seasons, sourced from the [nflverse](https://nflverse.nflverse.com/) packages to look at 4th-down decision making, and what drives winning. 
-
 For our models we used 2026 dara as part of our model testing. Since the 2026 season is still in progress we did not include 2026 data in the main training set. However, we created a separate testing set for just the 2026 data. Since the 2026 season is ongoing, the results can change from day to day, (Until the season ends)
 
 ### Go-for-it Model
