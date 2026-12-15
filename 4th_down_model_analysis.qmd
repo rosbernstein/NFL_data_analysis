@@ -5,11 +5,15 @@ format: html
 
 # NFL Model Analysis
 
-We created a model that predicts when a team will will go for it on 4th down in the NFL.
+The analysis is based on NFL data from the 2020–2025 regular seasons, sourced from the [nflverse](https://nflverse.nflverse.com/) packages to look at 4th-down decision making, and what drives winning. 
 
-This was the final results of the logistic model after using cross-validation and fitting the model. Since the 2026 season is still in progress we did not include 2026 data in the main training set. However, we created a separate testing set for just the 2026 data. Since the 2026 season is ongoing, the results can change from day to day, (Until the season ends)
+For our models we used 2026 dara as part of our model testing. Since the 2026 season is still in progress we did not include 2026 data in the main training set. However, we created a separate testing set for just the 2026 data. Since the 2026 season is ongoing, the results can change from day to day, (Until the season ends)
 
-The table below shows the metric for the model on the original trainging set.
+### Go-for-it Model
+
+This model predicts whether a team will go for it or not on 4th down given a specific play. The team that had the ball is not used to train model, or to train of the other models we used. We did though see how well the model preformed for different teams.
+
+The table below shows the metrics for the model when tested on the test set
 
 | Metric    | Value |
 |-----------|-------|
@@ -26,7 +30,7 @@ We looked at how the model preformed in different situations. The table below sh
 | Losing         | 2117  | 0.866 | 0.724  | 0.803     | 0.761  |
 | Tied           | 795   | 0.914 | 0.642  | 0.667     | 0.667  |
 
-Based on the table, the model seems to preform better when the team that has a 4th is losing. However, usually teams are more likely go for it on 4th down when they are losing compared to when they are winning.
+Based on the table, the model seems to preform better when the team that has a 4th is losing. Since teams are more likely to go for it on 4th down when they are losing, the model as more data to train with from that situation which is a possible explanation for why the metrics are better for those situations.
 
 ```{r}
 model_data = test_preds_go_for_it |>
