@@ -259,7 +259,7 @@ ggplot(
 
 ```
 
-The graph above shows predicted vs actual team success % for 2026. Based on the graph, it seems that the model appears to be somewhat strong, consdering teams weren't used to train the model.
+The graph above shows predicted vs actual team success % for 2026. The different size points represent the number of 4th down attenmpts each team currently has had in 2026. Based on the graph, it seems that the model appears to be somewhat strong, considering teams weren't used to train the model.
 
 ```{r}
 success_team_2026 = success_2026_predictions |>
@@ -308,3 +308,86 @@ ggplot(
 ```
 
 Considering Teams was not used to train the model, the model does a descent job predicting team 4th success probability. The residual plot above doesn't show any clear patterns, or signs of over or under fitting. Overall I would say that model does a somewhat decent job at predicting whether a team will go for it on 4th down.
+
+```{r}
+success_score_situation = success_predictions |>
+  mutate(
+    game_situation = case_when(
+      score_differential > 0 ~ "Winning",
+      score_differential < 0 ~ "Losing",
+      score_differential == 0 ~ "Tied"
+    ),
+    game_situation = factor(
+      game_situation,
+      levels = c("Losing", "Tied", "Winning")
+    )
+  ) |>
+  group_by(game_situation) |>
+  summarise(
+    plays = n(),
+    predicted_success_pct = mean(.pred_success) * 100,
+    .groups = "drop"
+  )
+
+# Graph
+ggplot(
+  success_score_situation,
+  aes(
+    x = game_situation,
+    y = predicted_success_pct
+  )
+) +
+  geom_col(fill = "darkblue", width = 0.5) +
+  geom_text(
+    aes(label = paste0(round(predicted_success_pct, 1), "%")),
+    vjust = -0.5
+  ) + expand_limits(y = max(success_score_situation$predicted_success_pct) * 1.15) +
+  labs(
+    title = "Predicted Fourth-Down Success by Situation",
+    subtitle = "Average Predicted Conversion Probability",
+    x = "Score Situation",
+    y = "Predicted Success Probability %"
+  ) +
+  theme_minimal()
+```
+
+Lastly, this bar graph shows something interesting. It shows that when a team is losing it predicts the team is less likle to convert on 4th down. This makes a lot of sense. When teams are losing, espicallty late in the game, they need to go for it on 4th down, this often includes difficult 4th and long situations which are much harder to convert.
+
+From these 2 models we learned that the predictors we used, with the most important ones obviously being the `yardline_100` and `yards_to_go,`do a decent job at predicting a 4th down go-for-it and 4th down success rates in the NFL. The models preform moderatlly well and give a good understanding how teams preform on 4th down in different game situations.
+
+We created a model that predicts the win probability (WP) for the team with the ball based on the situation before the snap (score, time left, down, distance, field position, timeouts, home/away and the spread). We tried logistic regression and a decision tree, then used the logistic regression to see how much WP changes after a 4th down attempt.
+
+```{r}
+
+pbp <- load_pbp(2020:2025)
+
+wp_data <- pbp |>
+  filter(
+    season_type == "REG",
+    !is.na(down),
+    !is.na(posteam),
+    play_type %in% c("pass", "run", "punt", "field_goal", "qb_kneel", "qb_spike", "no_play"),
+    result != 0
+  ) |>
+  mutate(
+    #1 if home
+    home = as.integer(posteam == home_team),
+    #flip spread for away team
+    exp_margin = if_else(home == 1, spread_line, -spread_line),
+    win = factor(if_else(home == 1, result > 0, result < 0), levels = c(FALSE, TRUE), labels = c("loss", "win"))
+  ) |>
+  select(
+    game_id, play_id, season, posteam, play_type, fourth_down_converted, fourth_down_failed, win,
+    score_differential, game_seconds_remaining, qtr, down, ydstogo, yardline_100,
+    posteam_timeouts_remaining, defteam_timeouts_remaining, home, exp_margin
+  ) |>
+  drop_na(score_differential:exp_margin) |>
+  arrange(game_id, play_id)
+
+train <- wp_data |> filter(season != 2025)
+test <- wp_data |> filter(season == 2025)
+
+wp_formula <- win ~ score_differential + game_seconds_remaining + qtr + down + ydstogo +
+  yardline_100 + posteam_timeouts_remaining + defteam_timeouts_remaining + home + exp_margin
+
+```
