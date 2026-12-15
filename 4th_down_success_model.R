@@ -124,7 +124,15 @@ success_predictions |>
     truth = successful,
     estimate = .pred_class
   )
+success_model_rmse = success_predictions |>
+  mutate(
+    actual_success = as.numeric(successful == "success")
+  ) |>
+  summarise(
+    RMSE = sqrt(mean((.pred_success - actual_success)^2))
+  )
 
+success_model_rmse
 
 # 2026 predictions -------------------------------------------------------
 
@@ -255,4 +263,15 @@ success_tree_predictions |>
     estimate = .pred_class
   )
 
+# Simple  baseline model ------------------------------------------
+success_baseline_rate = mean(
+  success_train_data$success == "success")
 
+success_baseline_predictions = success_test_data |>
+  mutate(
+    .pred_success = success_baseline_rate,
+    .pred_failure = 1 - success_baseline_rate
+  )
+
+# Print baseline success rate
+print(success_baseline_rate)

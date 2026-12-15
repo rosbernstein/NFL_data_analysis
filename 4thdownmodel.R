@@ -64,8 +64,7 @@ model_recipe = recipe(
   step_ns(score_differential, deg_free = 4) |> 
   step_interact(terms = ~ starts_with("yardline_100_ns"):starts_with("ydstogo_ns")) |> 
   step_interact(terms = ~ game_seconds_remaining:starts_with("score_differential_ns"))|>
-  step_zv(all_predictors()) |>
-  step_normalize(all_numeric_predictors())
+  step_zv(all_predictors()) 
 
 # log model ---------------------------------------------------------------
 
@@ -121,12 +120,19 @@ test_preds_go_for_it |>
   )
 
 ## 2026 predictions --------------------------------------------------------
-
-predictions_2026 = predict(
-  log_final_model,
+predictions_2026 = bind_cols(
+  predict(
+    log_final_model,
+    pbp_2026_test,
+    type = "prob"
+  ),
+  predict(
+    log_final_model,
+    pbp_2026_test,
+    type = "class"
+  ),
   pbp_2026_test
-) |>
-  bind_cols(pbp_2026_test)
+)
 
 metrics(
   predictions_2026,
@@ -138,6 +144,7 @@ predictions_2026 |>
     truth = went_for_it,
     estimate = .pred_class
   )
+
 
 
 ## results comparison----
@@ -175,6 +182,7 @@ results_comparison |>
 situation_results = test_preds_go_for_it |>
   group_by(game_situation) |>
   summarise(
+    count = n(),
     accuracy = accuracy_vec(went_for_it, .pred_class),
     recall = recall_vec(went_for_it, .pred_class),
     precision = precision_vec(went_for_it, .pred_class),
@@ -200,5 +208,9 @@ team_performance = test_preds_go_for_it |>
 
 team_performance
 
+log_final_model |>
+  extract_fit_parsnip() |>
+  tidy() |>
+  print(n = Inf)
 
 
