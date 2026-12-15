@@ -18,11 +18,13 @@ The table below shows the metric for the model on the original trainging set.
 
 We looked at how the model preformed in different situations. The table below shows how well the model preformed when the possession team was either winning, losing, or if the game was tied. The model was preformed using the score differential variable as one of the variables, which is where the game situation is derived from.
 
-| Game Situation | acc   | recall | precision | f_meas |
-|----------------|-------|--------|-----------|--------|
-| Winning        | 0.908 | 0.597  | 0.632     | 0.614  |
-| Losing         | 0.866 | 0.724  | 0.803     | 0.761  |
-| Tied           | 0.914 | 0.642  | 0.667     | 0.667  |
+| Game Situation | Count | acc   | recall | precision | f_meas |
+|----------------|-------|-------|--------|-----------|--------|
+| Winning        | 1641  | 0.908 | 0.597  | 0.632     | 0.614  |
+| Losing         | 2117  | 0.866 | 0.724  | 0.803     | 0.761  |
+| Tied           | 795   | 0.914 | 0.642  | 0.667     | 0.667  |
+
+Based on the table, the model seems to preform better when the team that has a 4th is losing. However, usually teams are more likely go for it on 4th down when they are losing compared to when they are winning.
 
 ```{r}
 model_data = test_preds_go_for_it |>
@@ -65,9 +67,6 @@ This graph plots Predicted vs Actual Go for it rates, which each dot repsenting 
 Note: Teams were NOT used to create the model.
 
 ```{r}
-
-
-
 #predictions by team
 team_predictions <- test_preds_go_for_it |>
   group_by(posteam) |>
@@ -116,26 +115,37 @@ ggplot(
     linetype = "dashed",
     color = "gray"
   ) +
-  geom_point(size = 2.5, alpha = 0.8) +
+  geom_point(
+    alpha = 0.8
+  ) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed"
+  ) +
+  geom_text(
+    aes(label = posteam),
+    vjust = -0.85,
+    size = 3,
+  ) +
   scale_x_continuous(
-    labels = scales::percent_format(),
-    limits = c(0, .40)
+    labels = scales::percent
   ) +
   scale_y_continuous(
-    labels = scales::percent_format(),
-    limits = c(0, .40)
+    labels = scales::percent
   ) +
   labs(
     title = "NFL Fourth Down Predicted vs. Actual Go-For-It Rate",
-    subtitle = "2020-2025 Seasons",
+    subtitle = "Predicted vs Actual 2026",
     x = "Model-Predicted Go-For-It Rate",
     y = "Actual Go-For-It Percentage",
     caption = paste("R² =", round(model_r_squared, 3))
   ) +
   theme_minimal()
+
 ```
 
-## 4th Down Success Rate Model
+# 4th Down Success Rate Model
 
 We also created a model that predicts a 4th down conversion success %. We created this using a decision tree model and a logestic regression model. For this model, we created a logistic regression model as well as a decision tree model. The table below shows the metrics for the final logistic model and the final decision tree model. The logistic regression model overall preformed better than the Decision Tree Model.
 
@@ -165,48 +175,40 @@ success_calibration = success_predictions |>
     plays = n(),
     .groups = "drop"
   )
+
+success_calibration_rmse = success_calibration |>
+  summarise(
+    RMSE = sqrt(mean(
+      (predicted_success_pct - actual_success_pct)^2
+    ))
+  )
+
+success_calibration_rmse
 ggplot(
   success_calibration,
-  aes(
-    x = predicted_success_pct,
-    y = actual_success_pct
-  )
+  aes(x = predicted_success_pct, y = actual_success_pct)
 ) +
-  geom_point(
-    size = 3.5,
-    alpha = 0.8
-  ) +
+  geom_point(color = "blue3") +
+  geom_line(color = "blue3") +
   geom_abline(
     intercept = 0,
     slope = 1,
-    linetype = "dashed",
-    color = "red"
+    linetype = "dashed"
   ) +
-  geom_smooth(
-    method = "lm",
-    se = FALSE,
-    color = "blue",
-    linewidth = 1
-  ) +
-  scale_x_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, 10)
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, 10)
-  ) +
-  coord_equal() +
   labs(
-    title = "Fourth Down Conversion Model Performance",
-    subtitle = "Predicted vs. Actual Success Rates (2020–2025)",
-    x = "Predicted Success Rate %",
-    y = "Actual Success Rate %"
+    title = "Predicted vs. Actual 4th Down Go-For-It Percentage",
+    subtitle = "Grouped by Predicted Probability",
+    x = "Predicted Go-For-It Percentage",
+    y = "Actual Go-For-It Percentage"
   ) +
   theme_minimal()
 ```
 
-The graph below shows how the model predicts each team's 4th down success %, compared to the teams actual 4th down conversion rate for 2026. Even though the model was not trained with teams, the model does a good job overall. There does not appear to be any clear consis over or under estimation
+The model preforms well overall, but has some variance. The RMSE of the logistic regression model is 0.475.
+
+### Model Performance by Team
+
+The graph below shows how the model predicts each team's 4th down success %, compared to the teams actual 4th down conversion rate for 2026. Even though the model was not trained with teams, the model does a good job overall.
 
 ```{r}
 
