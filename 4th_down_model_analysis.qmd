@@ -68,7 +68,7 @@ ggplot(
   theme_minimal()
 ```
 
-Each point on the graph above represents 10% of the Data Set. The graph shows that the model does a good job overall of predicting if a team will go for it on 4th down on any given play.
+Each point on the calibration graph above represents 10% of the Data Set. The graph shows that the model does a good job overall of predicting if a team will go for it on 4th down on any given play.
 
 ```{r}
 #predictions by team
