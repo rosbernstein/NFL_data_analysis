@@ -357,37 +357,6 @@ From these 2 models we learned that the predictors we used, with the most import
 
 We created a model that predicts the win probability (WP) for the team with the ball based on the situation before the snap (score, time left, down, distance, field position, timeouts, home/away and the spread). We tried logistic regression and a decision tree, then used the logistic regression to see how much WP changes after a 4th down attempt.
 
-```{r}
+### Data Ethics
 
-pbp <- load_pbp(2020:2025)
-
-wp_data <- pbp |>
-  filter(
-    season_type == "REG",
-    !is.na(down),
-    !is.na(posteam),
-    play_type %in% c("pass", "run", "punt", "field_goal", "qb_kneel", "qb_spike", "no_play"),
-    result != 0
-  ) |>
-  mutate(
-    #1 if home
-    home = as.integer(posteam == home_team),
-    #flip spread for away team
-    exp_margin = if_else(home == 1, spread_line, -spread_line),
-    win = factor(if_else(home == 1, result > 0, result < 0), levels = c(FALSE, TRUE), labels = c("loss", "win"))
-  ) |>
-  select(
-    game_id, play_id, season, posteam, play_type, fourth_down_converted, fourth_down_failed, win,
-    score_differential, game_seconds_remaining, qtr, down, ydstogo, yardline_100,
-    posteam_timeouts_remaining, defteam_timeouts_remaining, home, exp_margin
-  ) |>
-  drop_na(score_differential:exp_margin) |>
-  arrange(game_id, play_id)
-
-train <- wp_data |> filter(season != 2025)
-test <- wp_data |> filter(season == 2025)
-
-wp_formula <- win ~ score_differential + game_seconds_remaining + qtr + down + ydstogo +
-  yardline_100 + posteam_timeouts_remaining + defteam_timeouts_remaining + home + exp_margin
-
-```
+All of the data comes from nflverse, which is a reputable data source. The package allows for free public use by others and allows projects to be uploaded and shared to the public on GitHub

@@ -273,5 +273,12 @@ success_baseline_predictions = success_test_data |>
     .pred_failure = 1 - success_baseline_rate
   )
 
-# Print baseline success rate
-print(success_baseline_rate)
+success_baseline_rmse = rmse(
+  success_baseline_predictions,
+  truth = success,
+  estimate = .pred_success
+)
+success_baseline_rmse
+
+
+
