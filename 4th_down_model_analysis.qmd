@@ -3,7 +3,6 @@ title: "4th_down_model_analysis"
 format: html
 ---
 
-<<<<<<< HEAD
 We created a model that predicts when a team will will go for it on 4th down in the NFL.
 
 This was the final results of the logistic model after using cross-validation and fitting the model. Since the 2026 season is still in progress we did not include 2026 data in the main training set. However, we created a separate testing set for just the 2026 data. Since the 2026 season is ongoing, the results can change from day to day, (Until the season ends)
@@ -25,42 +24,59 @@ We looked at how the model preformed in different situations. The table below sh
 | Losing         | 0.866 | 0.724  | 0.803     | 0.761  |
 | Tied           | 0.914 | 0.642  | 0.667     | 0.667  |
 
+```{r}
+model_data = test_preds_go_for_it |>
+  mutate(
+    #Groups the data into 10 subgroups to create a graph.
+    probability_group = ntile(.pred_go, 10)
+  ) |>
+  group_by(probability_group) |>
+  summarise(
+    predicted_go_pct = mean(.pred_go) * 100,
+    actual_go_pct = mean(went_for_it == "go") * 100,
+    plays = n(),
+    .groups = "drop"
+  )
+
+ggplot(
+  model_data,
+  aes(x = predicted_go_pct, y = actual_go_pct)
+) +
+  geom_point(color = "blue3") +
+  geom_line(color = "blue3") +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "Predicted vs. Actual 4th Down Go-For-It Percentage",
+    subtitle = "Grouped by Predicted Probability",
+    x = "Predicted Go-For-It Percentage",
+    y = "Actual Go-For-It Percentage"
+  ) +
+  theme_minimal()
+```
+
+Each point on the graph above represents 10% of the Data Set. The graph shows that the model does a good job overall of predicting if a team will go for it on 4th down on any given play.
+
 This graph plots Predicted vs Actual Go for it rates, which each dot repsenting a team for the 2020-2025 seasons.
 
 Note: Teams were NOT used to create the model.
-=======
-We created a model that predicts when teams will go for it on 4th down in the NFL.
-
-This was the final results of the logistic model after using cross-validation. Since the 2026 season is still in progress we did not include 2026 data in the main training set. However, we created a separate testing set for just the 2026 data. However, since the 2026 season is ongoing, the results can change from day to day, (Until the season ends)
-
-```{r}
-test_preds |>
-  metrics(truth = went_for_it,estimate = .pred_class)
-```
-
-How does the model preform for different teams? This graph plots Predicted vs Actual Go for it rates, which each dot repsenting a team for the 2020-2025 seasons.
->>>>>>> 87c37267bb691e590bb9822304fb13b32fbcba39
 
 ```{r}
 
-#create prob predictions
-predictions <- predict(
-  log_final_model,
-  test_data,
-  type = "prob"
-) |>
-  bind_cols(test_data)
 
 
 #predictions by team
-team_predictions <- predictions |>
+team_predictions <- test_preds_go_for_it |>
   group_by(posteam) |>
   summarise(
     predicted_go_percentage = mean(.pred_go, na.rm = TRUE),
     .groups = "drop"
   )
 
-#actual team go for it % from 2020-2025
+#actual team go for it % on 4th downfrom 2020-2025
 team_actual <- test_data |>
   mutate(
     went_for_it = play_type %in% c("run", "pass")
@@ -72,8 +88,6 @@ team_actual <- test_data |>
   )
 
 
-
-
 team_graph_data <- left_join(
   team_predictions,
   team_actual,
@@ -81,6 +95,7 @@ team_graph_data <- left_join(
 ) |>
   filter(!is.na(actual_go_percentage))
 
+#calculates r squared
 model_r_squared <- cor(
   team_graph_data$predicted_go_percentage,
   team_graph_data$actual_go_percentage
@@ -118,101 +133,10 @@ ggplot(
     caption = paste("R² =", round(model_r_squared, 3))
   ) +
   theme_minimal()
-
-
-```
-
-This graph only shows 4th down go for it rates when it is 4th down and 3 or less. However, this is based on the same model.
-
-```{r}
-
-short_yardage_data <- test_data |>
-  filter(down == 4, ydstogo <= 3)
-
-#create prob predictions
-predictions <- predict(
-  log_final_model,
-  short_yardage_data,
-  type = "prob"
-) |>
-  bind_cols(short_yardage_data)
-
-
-#predictions by team
-team_predictions <- predictions |>
-  group_by(posteam) |>
-  summarise(
-    predicted_go_percentage = mean(.pred_go, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-#actual team go for it % from 2020-2025
-team_actual <- short_yardage_data |>
-  mutate(
-    went_for_it = play_type %in% c("run", "pass")
-  ) |>
-  group_by(posteam) |>
-  summarise(
-    actual_go_percentage = mean(went_for_it, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-
-
-
-team_graph_data <- left_join(
-  team_predictions,
-  team_actual,
-  by = "posteam"
-) |>
-  filter(!is.na(actual_go_percentage))
-
-model_r_squared <- cor(
-  team_graph_data$predicted_go_percentage,
-  team_graph_data$actual_go_percentage
-)^2
-
-
-
-ggplot(
-  team_graph_data,
-  aes(
-    x = predicted_go_percentage,
-    y = actual_go_percentage,
-    label = posteam
-  )
-) +
-  #create a base dash line that represents a perfect model
-  geom_abline(
-    slope = 1,
-    intercept = 0,
-    linetype = "dashed",
-    color = "gray"
-  ) +
-  geom_point(size = 2.5, alpha = 0.8) +
-  scale_x_continuous(
-    labels = scales::percent_format(),
-    limits = c(0, 1)
-  ) +
-  scale_y_continuous(
-    labels = scales::percent_format(),
-    limits = c(0, 1)
-  ) +
-  labs(
-    title = "NFL Fourth Down Predicted vs. Actual Go-For-It Rate",
-    subtitle = "2020-2025 Seasons on 4th down and 3 or less",
-    x = "Model-Predicted Go-For-It Rate",
-    y = "Actual Go-For-It Percentage",
-    caption = paste("R² =", round(model_r_squared, 3))
-  ) +
-  theme_minimal()
-
-
 ```
 
 ## 4th Down Success Rate Model
 
-<<<<<<< HEAD
 We also created a model that predicts a 4th down conversion success %. We created this using a decision tree model and a logestic regression model. For this model, we created a logistic regression model as well as a decision tree model. The table below shows the metrics for the final logistic model and the final decision tree model. The logistic regression model overall preformed better than the Decision Tree Model.
 
 | Metric    | Decision Tree Value | Logistic Value |
@@ -224,53 +148,161 @@ We also created a model that predicts a 4th down conversion success %. We create
 
 : 4th Down Success Model Metrics
 
+### Calibration Curve
+
+Below is a calibration curve for the model, which shows how well the model probabilities match the expected outcomes.
+
 ```{r}
-model_data = test_preds_go_for_it |>
+success_calibration = success_predictions |>
   mutate(
-    #Groups the data into 10 subgroups to create a graph.
-    probability_group = ntile(.pred_go, 10)
+    #Groups the data into 10 probality groups
+    probability_group = ntile(.pred_success, 10)
   ) |>
   group_by(probability_group) |>
   summarise(
-    predicted_go_pct = mean(.pred_go) * 100,
-    actual_go_pct = mean(went_for_it == "go") * 100,
+    predicted_success_pct = mean(.pred_success) * 100,
+    actual_success_pct = mean(successful == "success") * 100,
     plays = n(),
+    .groups = "drop"
+  )
+ggplot(
+  success_calibration,
+  aes(
+    x = predicted_success_pct,
+    y = actual_success_pct
+  )
+) +
+  geom_point(
+    size = 3.5,
+    alpha = 0.8
+  ) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "red"
+  ) +
+  geom_smooth(
+    method = "lm",
+    se = FALSE,
+    color = "blue",
+    linewidth = 1
+  ) +
+  scale_x_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, 10)
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, 10)
+  ) +
+  coord_equal() +
+  labs(
+    title = "Fourth Down Conversion Model Performance",
+    subtitle = "Predicted vs. Actual Success Rates (2020–2025)",
+    x = "Predicted Success Rate %",
+    y = "Actual Success Rate %"
+  ) +
+  theme_minimal()
+```
+
+The graph below shows how the model predicts each team's 4th down success %, compared to the teams actual 4th down conversion rate for 2026. Even though the model was not trained with teams, the model does a good job overall. There does not appear to be any clear consis over or under estimation
+
+```{r}
+
+success_team_2026 = success_2026_predictions |>
+  group_by(posteam) |>
+  summarise(
+    plays = n(),
+    actual_success_pct = mean(successful == "success"),
+    predicted_success_pct = mean(.pred_success),
     .groups = "drop"
   )
 
 ggplot(
-  model_data,
-  aes(x = predicted_go_pct, y = actual_go_pct)
+  success_team_2026,
+  aes(
+    x = predicted_success_pct,
+    y = actual_success_pct
+  )
 ) +
-  geom_point(color = "blue3") +
-  geom_line(color = "blue3") +
+  geom_point(
+    aes(size = plays),
+    alpha = 0.8
+  ) +
   geom_abline(
     intercept = 0,
     slope = 1,
     linetype = "dashed"
   ) +
+  geom_text(
+    aes(label = posteam),
+    vjust = -0.85,
+    size = 3,
+  ) +
+  scale_x_continuous(
+    labels = scales::percent
+  ) +
+  scale_y_continuous(
+    labels = scales::percent
+  ) +
   labs(
-    title = "Predicted vs. Actual 4th Down Go-For-It Percentage",
-    subtitle = "Grouped by predicted probability",
-    x = "Predicted Go-For-It Percentage",
-    y = "Actual Go-For-It Percentage"
+    title = "NFL Team Fourth Down Conversions",
+    subtitle = "Predicted vs Actual 2026",
+    x = "Model Predicted Conversion %",
+    y = "Actual Conversion %",
+    size = "Fourth Down Attempts"
   ) +
   theme_minimal()
+
+
 
 ```
 
 ```{r}
+success_team_2026 = success_2026_predictions |>
+  group_by(posteam) |>
+  summarise(
+    plays = n(),
+    actual_success_pct = mean(successful == "success"),
+    predicted_success_pct = mean(.pred_success),
+    residual = actual_success_pct - predicted_success_pct,
+    .groups = "drop"
+  )
 
+ggplot(
+  success_team_2026,
+  aes(
+    x = predicted_success_pct,
+    y = residual
+  )
+) +
+  geom_point(
+    aes(size = 1),
+    alpha = 0.8
+  ) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed",
+    color = "blue"
+  ) +
+  geom_text(
+    aes(label = posteam),
+    vjust = -0.85,
+    size = 3
+  ) +
+  scale_x_continuous(
+    labels = scales::percent
+  ) +
+  scale_y_continuous(
+    labels = scales::percent
+  ) +
+  labs(
+    title = "NFL Fourth Down Conversion Residuals",
+    x = "Model Predicted Conversion %",
+    y = "Residual Value"
+  ) +
+  theme_minimal()
 ```
-=======
-We also created a model that predicts a 4th down conversion success %. We created this using a decision tree model and a logestic regression model. For this model, we created a logistic regression model as well as a decision tree model. The table below shows the metrics for the final logistic model and the final decision tree model.
 
-| Metric    | Decision Tree Estimate | Logistic Estimate |
-|-----------|------------------------|-------------------|
-| acc       | 0.616                  | 0.637             |
-| recall    | 0.701                  | 0.760             |
-| precision | 0.624                  | 0.633             |
-| f_meas    | 0.660                  | 0.691             |
-
-: 4th Down Success Model Metrics
->>>>>>> 87c37267bb691e590bb9822304fb13b32fbcba39
+Considering Teams was not used to train the model, the model does a descent job predicting team 4th success probability.
